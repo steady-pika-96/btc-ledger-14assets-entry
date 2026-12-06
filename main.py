@@ -189,7 +189,6 @@ def decide(line):
                             return {"action": "buy", "pct": BUY_PCT}
     elif close_int < open_int:
         if asset in positions and positions[asset]["qty"] > 0:
-            total = get_total_holdings()
             return {"action": "sell", "pct": SELL_PCT}
     
     step_count += 1

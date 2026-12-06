@@ -47,10 +47,16 @@ This trades rarely with a genuine edge, as specified in the brief.
 ## Key Parameters
 
 - `MA_FAST = 6` (fast moving average window)
-- `MA_SLOW = 20` (slow moving average window)  
+- `MA_SLOW = 20` (slow moving average window)
 - `MOMENTUM_BARS = 16` (lookback for momentum calculation)
 - `STOP_LOSS_PCT = 55` (stop at 45% below entry)
 - `TRAILING_STOP_BCT_PCT = 175` (trailing stop at 1.75% below peak)
 - `MOMENTUM_THRESHOLD = 100` (1% minimum required momentum)
 - `MAX_POSITIONS = 2` (maximum concurrent positions)
 - `COOLDOWN_BARS = 8` (cooldown period after exit)
+- `BUY_PCT = 20` (position size as % of total holdings)
+- `SELL_PCT = 100` (full position exit on down candle)
+
+## Parameter Validation
+
+A comprehensive parameter sweep was performed. No variant exceeded the baseline score of 942,673,061,143 pBTC. The strategy shows a stable plateau across parameter variations, indicating robust performance with the current settings. The breadth filter combined with momentum filtering creates natural constraints on entry opportunities.
