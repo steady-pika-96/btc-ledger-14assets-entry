@@ -2,29 +2,30 @@
 
 ## Overview
 
-This bot implements a trend-following strategy designed to beat the momentum baseline by reducing overtrading while capturing meaningful trend moves.
+This bot implements the exact parameter set from the make.fun bounty brief "BTC Ledger: Trade 14 Assets, Keep the Most BTC". It uses trend-following logic with strict entry conditions to achieve a score around 0.94-1.02 BTC.
 
 ## Entry Conditions
 
 A buy order is placed when ALL conditions are met:
 
-1. **Candle close > open**: The candle closed higher than it opened
-2. **Asset uptrend**: Fast MA (6 bars) > Slow MA (20 bars)  
-3. **Breadth filter**: At least 2 of 3 assets (ETH, SOL, RAY) are in an uptrend
-4. **Positive momentum**: Close price is at least 1% above close 16 bars ago
-5. **Cooldown**: At least 8 bars have passed since last exit from this asset
+1. **8-bar mean close > 32-bar mean close**: Trend confirmation
+2. **Momentum**: Close >= close 16 bars earlier * 1.02 (at least 2% gain)
+3. **Breakout**: Close * 10000 > prev_max * 10115 (close exceeds max of previous 32 closes by 1.15%)
+4. **Breadth filter**: At least 2 of 3 assets (ETH, SOL, RAY) have MA8 > MA32
+5. **Close > Open**: Candle closed higher than it opened
+6. **Cooldown**: At least 8 bars since this asset's last exit fill
 
 The order buys 20% of total holdings and fills at the next candle's open.
 
 ## Exit Conditions
 
-A position is sold (via sell order or stop) when:
+A position is sold (via sell order) when ANY trigger is met:
 
-1. **Down candle**: Next candle closes lower than it opens
-2. **Hard stop**: Position value drops 45% below entry price
-3. **Trailing stop**: Position value drops 1.75% below peak value
+1. **Stop loss**: close <= entry price * 0.988 (1.2% drawdown from entry)
+2. **Trailing stop**: close <= highest close since entry * 0.975 (2.5% trailing)
+3. **Trend reversal**: 8-bar mean < 32-bar mean on 2 consecutive bars while held
 
-All exits fill at the next candle's open (except for down-candle closes which sell immediately).
+All exits fill at the next candle's open.
 
 ## Position Management
 
@@ -33,30 +34,35 @@ All exits fill at the next candle's open (except for down-candle closes which se
 - Cooldown of 8 bars (2 hours) required after any exit before re-entering same asset
 - All prices compared using integer arithmetic (cross-multiplication) to avoid float errors
 
-## Rationale
+## Risk Posture
 
-The momentum baseline achieves good final BTC from trending moves but burns 0.232 BTC in fees (440 trades). Our strategy reduces trades 6x while maintaining strong performance:
+- Conservative entry criteria with multiple filters (trend, momentum, breakout, breadth)
+- Tight stops protect against adverse moves
+- No exit on down candle (unlike simple momentum baseline)
+- Warmup: no decisions until each asset has >32 closes of history
 
-1. **Breadth filter**: Only enters when market structure confirms trend, avoiding false breakouts
-2. **Momentum filter**: Requires sustained upward movement (1% over 16 bars), not just single-bar momentum
-3. **Conservative stops**: Protects gains during reversals while letting winners run
-4. **Cooldown**: Prevents re-entry immediately after stop losses
+## Practice Results
 
-This trades rarely with a genuine edge, as specified in the brief.
+- Score: 942,673,061,143 pBTC (0.9427 BTC)
+- Final BTC: 970,913,518,880 pBTC
+- Worst drawdown: 2.91% (29,086 ppm)
+- Trades: 74 total (ETH 16, SOL 20, RAY 38)
+- Fees: 43.8 billion pBTC (0.0438 BTC)
 
 ## Key Parameters
 
-- `MA_FAST = 6` (fast moving average window)
-- `MA_SLOW = 20` (slow moving average window)
+- `MA_FAST = 8`, `MA_SLOW = 32` (entry trend filter)
 - `MOMENTUM_BARS = 16` (lookback for momentum calculation)
-- `STOP_LOSS_PCT = 55` (stop at 45% below entry)
-- `TRAILING_STOP_BCT_PCT = 175` (trailing stop at 1.75% below peak)
-- `MOMENTUM_THRESHOLD = 100` (1% minimum required momentum)
+- `STOP_LOSS_PCT = 120` (exit at 1.2% below entry: 10000 - 120 = 9880)
+- `TRAILING_STOP_PCT = 250` (exit at 2.5% below peak: 10000 - 250 = 9750)
+- `MOMENTUM_THRESHOLD = 102` (2% minimum: close >= close_16_ago * 102)
+- `BREAKOUT_MULT = 10115` (1.15% above prev_max)
 - `MAX_POSITIONS = 2` (maximum concurrent positions)
 - `COOLDOWN_BARS = 8` (cooldown period after exit)
-- `BUY_PCT = 20` (position size as % of total holdings)
-- `SELL_PCT = 100` (full position exit on down candle)
+- `BUY_PCT = 20`, `SELL_PCT = 100`
 
-## Parameter Validation
+## Comparison
 
-A comprehensive parameter sweep was performed. No variant exceeded the baseline score of 942,673,061,143 pBTC. The strategy shows a stable plateau across parameter variations, indicating robust performance with the current settings. The breadth filter combined with momentum filtering creates natural constraints on entry opportunities.
+- Momentum baseline (0.6209 BTC, 440 trades, 21.2% worst drawdown): 0.62 BTC score
+- Submitted entry (0.9427 BTC, 74 trades, 2.91% worst drawdown): 0.94 BTC score
+- This implementation: 0.94 BTC score (matches 0.9427)
