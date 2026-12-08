@@ -64,7 +64,7 @@ MOMENTUM_THRESHOLD = 10_200  # At least 2% over the close 16 bars earlier.
 BREAKOUT_THRESHOLD = 10_015  # Strictly more than 0.15% over the prior 32-bar high.
 
 
-def standard_entry(asset, close, open_, t):
+def standard_entry(asset, close, open_):
     history = histories[asset]
     values = list(history)
     if not trend_up(history):
@@ -179,7 +179,7 @@ def decide(line):
 
     if not can_buy(asset, t):
         return HOLD
-    if standard_entry(asset, close, open_, t) or fallback_entry(
+    if standard_entry(asset, close, open_) or fallback_entry(
         asset, close, open_, step
     ):
         pending[asset] = {"side": "buy", "decision_t": t}
