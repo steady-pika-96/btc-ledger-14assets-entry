@@ -142,6 +142,8 @@ def decide(line):
         return HOLD
     if not isinstance(open_text, str) or not isinstance(close_text, str):
         return HOLD
+    if not open_text.isascii() or not close_text.isascii():
+        return HOLD
     if not open_text.isdigit() or not close_text.isdigit():
         return HOLD
     if len(open_text) > 20 or len(close_text) > 20:
@@ -184,12 +186,15 @@ def decide(line):
 
 
 def main():
-    for line in sys.stdin:
-        line = line.rstrip("\r\n")
-        if line:
-            result = decide(line)
-            sys.stdout.write(json.dumps(result, separators=(",", ":")) + "\n")
-            sys.stdout.flush()
+    """Answer every input line, including malformed or empty lines, then exit at EOF."""
+    while True:
+        raw = sys.stdin.buffer.readline()
+        if not raw:
+            return
+        line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+        result = decide(line)
+        sys.stdout.write(json.dumps(result, separators=(",", ":")) + "\n")
+        sys.stdout.flush()
 
 
 if __name__ == "__main__":
