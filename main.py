@@ -30,6 +30,7 @@ candles_history = {asset: deque(maxlen=64) for asset in ASSETS}
 last_exit_step = {asset: -100000 for asset in ASSETS}
 first_t = None
 traded_ever = False
+two_bar_streak = {asset: 0 for asset in ASSETS}
 
 def calc_sum(history, n):
     if len(history) < n:
@@ -103,8 +104,6 @@ def check_exit_conditions(asset, close_int):
         return True
     return False
 
-two_bar_streak = {asset: 0 for asset in ASSETS}
-
 def check_2bar_exit_streak(asset):
     global two_bar_streak
     history = candles_history[asset]
@@ -166,7 +165,7 @@ def check_fallback_conditions(asset, close_int, open_int, step):
 current_t = None
 
 def decide(line, is_first):
-    global btc_balance, first_t, current_t, traded_ever
+    global btc_balance, first_t, current_t, traded_ever, two_bar_streak
     try:
         c = json.loads(line)
     except (ValueError, RecursionError):
@@ -189,7 +188,8 @@ def decide(line, is_first):
         first_t = t
     open_int = int(open_)
     close_int = int(close)
-    history = candles_history[asset]
+    
+    step = (t - first_t) // 900000
     
     if asset in pending:
         pend = pending[asset]
@@ -214,7 +214,6 @@ def decide(line, is_first):
                     fill_open = pend["fill_open"]
                     proceeds = (qty_to_sell * fill_open * FEE_NUM) // (FEE_DEN * 10**12)
                     btc_balance += proceeds
-                    global two_bar_streak
                     two_bar_streak[asset] = 0
                 if asset in positions:
                     last_exit_step[asset] = pend["decision_step"]
@@ -223,11 +222,11 @@ def decide(line, is_first):
         else:
             del pending[asset]
     
+    history = candles_history[asset]
     history.append(c)
     global current_t
     if current_t is None:
         current_t = t
-    step = (t - first_t) // 900000
     
     pos = positions.get(asset, {})
     if pos.get("qty", 0) > 0:
