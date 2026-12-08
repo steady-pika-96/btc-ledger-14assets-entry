@@ -57,14 +57,19 @@ def can_buy(asset, t):
     return exit_t is None or t - exit_t >= COOLDOWN_MS
 
 
+PRICE_SCALE = 10_000
+MOMENTUM_THRESHOLD = 10_200  # At least 2% over the close 16 bars earlier.
+BREAKOUT_THRESHOLD = 10_015  # Strictly more than 0.15% over the prior 32-bar high.
+
+
 def standard_entry(asset, close, open_, t):
     history = histories[asset]
     values = list(history)
     if not trend_up(history):
         return False
-    if close * 10000 < values[-17] * 10200:
+    if close * PRICE_SCALE < values[-17] * MOMENTUM_THRESHOLD:
         return False
-    if close * 10000 <= max(values[-33:-1]) * 10015:
+    if close * PRICE_SCALE <= max(values[-33:-1]) * BREAKOUT_THRESHOLD:
         return False
     if not breadth_ok():
         return False
