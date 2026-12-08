@@ -1,3 +1,5 @@
+"""Deterministic integer-only trend bot for the BTC ledger line protocol."""
+
 import json
 import sys
 from collections import deque
