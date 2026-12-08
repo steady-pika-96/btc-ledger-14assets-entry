@@ -27,28 +27,20 @@ btc_balance = START_BTC
 positions = {}
 pending = {}
 candles_history = {asset: deque(maxlen=64) for asset in ASSETS}
-last_exit_step = {asset: -1000 for asset in ASSETS}
-step_count = 0
+last_exit_step = {asset: -100000 for asset in ASSETS}
 first_t = None
 
-def cross_mul_gt(a_str, b_str):
-    a_parts = a_str.split('e')
-    if len(a_parts) == 2:
-        a_val = int(a_parts[0]) * (10 ** int(a_parts[1]))
-    else:
-        a_val = int(a_str)
-    b_parts = b_str.split('e')
-    if len(b_parts) == 2:
-        b_val = int(b_parts[0]) * (10 ** int(b_parts[1]))
-    else:
-        b_val = int(b_str)
-    return a_val > b_val
+def cross_mul_gt(a, b):
+    return a > b
 
-def calc_mean_close(history, n):
+def cross_mul_lt(a, b):
+    return a < b
+
+def calc_sum(history, n):
     if len(history) < n:
         return None
     total = sum(int(c["close"]) for c in list(history)[-n:])
-    return total // n
+    return total
 
 def get_prev_max(history, n):
     if len(history) < n:
@@ -60,11 +52,11 @@ def get_prev_max(history, n):
 
 def is_uptrend_asset(asset):
     history = candles_history[asset]
-    ma8 = calc_mean_close(history, 8)
-    ma32 = calc_mean_close(history, 32)
-    if ma8 is None or ma32 is None:
+    ma8_sum = calc_sum(history, 8)
+    ma32_sum = calc_sum(history, 32)
+    if ma8_sum is None or ma32_sum is None:
         return False
-    return cross_mul_gt(str(ma8), str(ma32))
+    return cross_mul_gt(ma8_sum * 4, ma32_sum)
 
 def check_breadth_filter():
     uptrend_count = sum(1 for asset in ASSETS if is_uptrend_asset(asset))
@@ -74,33 +66,35 @@ def can_buy(asset):
     if asset in positions and positions[asset]["qty"] > 0:
         return False
     held_count = sum(1 for a, p in positions.items() if a != asset and p["qty"] > 0)
-    pending_count = sum(1 for a in pending if a != asset and a not in positions)
-    if held_count + pending_count >= MAX_POSITIONS:
+    pending_no_pos = sum(1 for a in pending if a not in positions)
+    if held_count + pending_no_pos >= MAX_POSITIONS:
         return False
     return True
 
-def check_entry_conditions(asset, close_int, open_int):
+def check_entry_conditions(asset, close_int, open_int, step):
     history = candles_history[asset]
-    if len(history) < 32:
+    if len(history) < 33:
         return False
-    ma8 = calc_mean_close(history, 8)
-    ma32 = calc_mean_close(history, 32)
-    if ma8 is None or ma32 is None:
+    ma8_sum = calc_sum(history, 8)
+    ma32_sum = calc_sum(history, 32)
+    if ma8_sum is None or ma32_sum is None:
         return False
-    if not cross_mul_gt(str(ma8), str(ma32)):
+    if not cross_mul_gt(ma8_sum * 4, ma32_sum):
         return False
     prev_max = get_prev_max(history, 32)
     if prev_max is None:
         return False
-    if not cross_mul_gt(str(close_int * 10000), str(prev_max * 10115)):
+    if not cross_mul_gt(close_int * 10000, prev_max * 10115):
         return False
     history_list = list(history)
     close_16_ago = int(history_list[-17]["close"])
-    if not cross_mul_gt(str(close_int), str(close_16_ago * 102)):
+    if not cross_mul_gt(close_int * 100, close_16_ago * 102):
         return False
-    if not cross_mul_gt(str(close_int), str(open_int)):
+    if not cross_mul_gt(close_int, open_int):
         return False
-    if last_exit_step[asset] >= step_count - COOLDOWN_BARS:
+    if not check_breadth_filter():
+        return False
+    if step - last_exit_step[asset] < COOLDOWN_BARS:
         return False
     return True
 
@@ -108,30 +102,39 @@ def check_exit_conditions(asset, close_int):
     pos = positions[asset]
     entry_price = pos["entry_price"]
     peak = pos["peak_close"]
-    if cross_mul_gt(str(entry_price * 9880), str(close_int * 10000)):
+    if cross_mul_lt(close_int * 10000, entry_price * 9880):
         return True
-    if cross_mul_gt(str(peak * 9750), str(close_int * 10000)):
+    if cross_mul_lt(close_int * 10000, peak * 9750):
         return True
     return False
 
+two_bar_streak_active = {asset: False for asset in ASSETS}
+
 def check_2bar_exit_streak(asset):
-    if asset not in positions or positions[asset]["qty"] <= 0:
-        return False
     history = candles_history[asset]
-    if len(history) < 2:
+    if len(history) < 33:
+        two_bar_streak_active[asset] = False
         return False
-    prev_c = list(history)[-2]
-    prev_open = int(prev_c["open"])
-    prev_close = int(prev_c["close"])
-    prev_ma8 = calc_mean_close(list(history)[:-1], 8)
-    prev_ma32 = calc_mean_close(list(history)[:-1], 32)
-    curr_ma8 = calc_mean_close(history, 8)
-    curr_ma32 = calc_mean_close(history, 32)
-    if prev_ma8 is None or prev_ma32 is None or curr_ma8 is None or curr_ma32 is None:
+    if asset not in positions or positions[asset]["qty"] <= 0:
+        two_bar_streak_active[asset] = False
         return False
-    prev_8_lt_32 = cross_mul_gt(str(prev_ma32), str(prev_ma8))
-    curr_8_lt_32 = cross_mul_gt(str(curr_ma32), str(curr_ma8))
-    return prev_8_lt_32 and curr_8_lt_32
+    prev_list = list(history)[:-1]
+    curr_list = list(history)
+    prev_ma8_sum = calc_sum(prev_list, 8)
+    prev_ma32_sum = calc_sum(prev_list, 32)
+    curr_ma8_sum = calc_sum(curr_list, 8)
+    curr_ma32_sum = calc_sum(curr_list, 32)
+    if prev_ma8_sum is None or prev_ma32_sum is None or curr_ma8_sum is None or curr_ma32_sum is None:
+        two_bar_streak_active[asset] = False
+        return False
+    prev_8_lt_32 = cross_mul_lt(prev_ma8_sum * 4, prev_ma32_sum)
+    curr_8_lt_32 = cross_mul_lt(curr_ma8_sum * 4, curr_ma32_sum)
+    if prev_8_lt_32 and curr_8_lt_32:
+        two_bar_streak_active[asset] = True
+        return True
+    else:
+        two_bar_streak_active[asset] = False
+        return False
 
 def get_total_holdings():
     total = btc_balance
@@ -146,8 +149,32 @@ def calc_qty_for_buy(spend, open_int):
     qty = (spend * FEE_NUM * 10**12) // (FEE_DEN * open_int)
     return qty
 
+def check_fallback_conditions(asset, close_int, open_int, step):
+    if step < 240:
+        return False
+    if step >= 287:
+        return False
+    history = candles_history[asset]
+    if len(history) < 33:
+        return False
+    if step >= 240:
+        if not is_uptrend_asset(asset):
+            return False
+        if step >= 280:
+            if not cross_mul_gt(close_int, open_int):
+                return False
+    if step - last_exit_step[asset] < COOLDOWN_BARS:
+        return False
+    held_count = sum(1 for a, p in positions.items() if a != asset and p["qty"] > 0)
+    pending_no_pos = sum(1 for a in pending if a not in positions)
+    if held_count + pending_no_pos >= MAX_POSITIONS:
+        return False
+    return True
+
+current_t = None
+
 def decide(line, is_first):
-    global btc_balance, step_count, first_t
+    global btc_balance, first_t, current_t
     try:
         c = json.loads(line)
     except (ValueError, RecursionError):
@@ -172,27 +199,33 @@ def decide(line, is_first):
     close_int = int(close)
     history = candles_history[asset]
     history.append(c)
+    global current_t
+    if current_t is None:
+        current_t = t
+    step = (t - first_t) // 900000
     if asset in pending:
         pend = pending[asset]
-        if t == pend["t"] + STEP_MS:
+        if t == pend["decision_t"] + STEP_MS:
             if pend["side"] == "buy":
+                fill_open = pend["fill_open"]
+                fill_close = pend["fill_close"]
                 if pend["qty"] > 0:
                     positions[asset] = {
                         "qty": pend["qty"],
-                        "entry_price": pend["open"],
-                        "peak_close": pend["close_at_next"],
-                        "last_close": pend["close_at_next"],
-                        "entry_bar": step_count - 1
+                        "entry_price": fill_open,
+                        "peak_close": max(fill_open, fill_close),
+                        "last_close": fill_close,
+                        "entry_bar": step - 1
                     }
                     btc_balance -= pend["spend"]
                 del pending[asset]
             else:
                 if asset in positions and positions[asset]["qty"] > 0:
                     qty_to_sell = positions[asset]["qty"]
-                    open_next = pend["open_at_next"]
-                    proceeds = (qty_to_sell * open_next * FEE_NUM) // (FEE_DEN * 10**12)
+                    fill_open = pend["fill_open"]
+                    proceeds = (qty_to_sell * fill_open * FEE_NUM) // (FEE_DEN * 10**12)
                     btc_balance += proceeds
-                    last_exit_step[asset] = pend["t"] // STEP_MS * STEP_MS
+                    last_exit_step[asset] = pend["decision_step"]
                     del positions[asset]
                 del pending[asset]
     pos = positions.get(asset, {})
@@ -200,30 +233,28 @@ def decide(line, is_first):
         pos["peak_close"] = max(pos.get("peak_close", close_int), close_int)
         pos["last_close"] = close_int
         if check_exit_conditions(asset, close_int):
-            total = get_total_holdings()
             qty_to_sell = positions[asset]["qty"]
             pending[asset] = {
                 "side": "sell",
-                "t": t,
-                "open_at_next": open_int,
+                "decision_t": t,
+                "decision_step": step,
+                "fill_open": open_int,
                 "qty": qty_to_sell
             }
             return {"action": "sell", "pct": SELL_PCT}
         if check_2bar_exit_streak(asset):
-            total = get_total_holdings()
             qty_to_sell = positions[asset]["qty"]
             pending[asset] = {
                 "side": "sell",
-                "t": t,
-                "open_at_next": open_int,
+                "decision_t": t,
+                "decision_step": step,
+                "fill_open": open_int,
                 "qty": qty_to_sell
             }
             return {"action": "sell", "pct": SELL_PCT}
     if pos.get("qty", 0) > 0:
         return HOLD
     if not can_buy(asset):
-        return HOLD
-    if not check_entry_conditions(asset, close_int, open_int):
         return HOLD
     total = get_total_holdings()
     spend = (total * BUY_PCT) // 100
@@ -232,12 +263,18 @@ def decide(line, is_first):
         return HOLD
     pending[asset] = {
         "side": "buy",
-        "t": t,
-        "open": open_int,
+        "decision_t": t,
+        "decision_step": step,
+        "fill_open": open_int,
+        "fill_close": open_int,
         "spend": spend,
         "qty": qty
     }
-    return {"action": "buy", "pct": BUY_PCT}
+    if check_entry_conditions(asset, close_int, open_int, step):
+        return {"action": "buy", "pct": BUY_PCT}
+    if check_fallback_conditions(asset, close_int, open_int, step):
+        return {"action": "buy", "pct": BUY_PCT}
+    return HOLD
 
 def main():
     global step_count
@@ -248,7 +285,6 @@ def main():
             result = decide(line, step_count == 0)
             sys.stdout.write(json.dumps(result, separators=(",", ":")) + "\n")
             sys.stdout.flush()
-            step_count += 1
 
 if __name__ == "__main__":
     main()
