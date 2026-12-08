@@ -102,11 +102,15 @@ def resolve_pending(asset, t, open_, close):
         exit_streak[asset] = 0
 
 
+STOP_THRESHOLD = 9_880  # Close at or below entry - 1.2%.
+TRAILING_THRESHOLD = 9_750  # Close at or below peak - 2.5%.
+
+
 def held_exit(asset, close):
     position = positions[asset]
-    if close * 10000 <= position["entry_price"] * 9880:
+    if close * PRICE_SCALE <= position["entry_price"] * STOP_THRESHOLD:
         return True
-    if close * 10000 <= position["peak"] * 9750:
+    if close * PRICE_SCALE <= position["peak"] * TRAILING_THRESHOLD:
         return True
 
     history = histories[asset]
