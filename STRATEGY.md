@@ -54,6 +54,12 @@ Normal entries require agreement among local trend, momentum, breakout, market b
 
 Malformed JSON, invalid assets or timestamps, and non-string, non-digit, over-20-digit, or non-positive open/close prices receive exactly one hold response and do not mutate market state. The program flushes every response and exits at EOF.
 
+## Robustness checks
+
+An independent exact-integer replay, using the supplied ledger's fill, fee, equity, and drawdown arithmetic, reproduces the official full-window result and fills exactly. Restarted contiguous slices show no run failures, rejected decisions, or outsized losses: the two halves score 0.995527 and 1.020417 BTC, while the three thirds score 1.000000, 0.992511, and 1.020417 BTC. The first third has no entry and remains flat rather than trading merely to avoid inactivity. The largest slice drawdown is 8,654 ppm.
+
+Synthetic 288-step windows also exercise the eligibility path. Gentle rising candles produce ETH and SOL fallback fills at step 241; flat candles followed by green candles produce both fills at step 281. Removing ETH and SOL at the step after their fallback decisions rejects those two orders, creates no phantom-position sells, and permits later valid fallback fills. These diagnostics are acceptance checks only; no strategy parameter was fitted to them.
+
 ## Verified practice result
 
 Official `grade-local` with the process driver, on the committed bot:

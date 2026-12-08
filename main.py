@@ -124,6 +124,16 @@ def held_exit(asset, close):
     return exit_streak[asset] >= 2
 
 
+def parse_price(text):
+    """Return a positive integer price, or None without parsing oversized input."""
+    if not isinstance(text, str) or not text.isascii() or not text.isdigit():
+        return None
+    if len(text) > 20:
+        return None
+    value = int(text)
+    return value if value > 0 else None
+
+
 def decide(line):
     global first_t
 
@@ -140,20 +150,11 @@ def decide(line):
     close_text = candle.get("close")
     if not isinstance(asset, str) or not asset:
         return HOLD
-    if not isinstance(t, int) or isinstance(t, bool):
+    if type(t) is not int:
         return HOLD
-    if not isinstance(open_text, str) or not isinstance(close_text, str):
-        return HOLD
-    if not open_text.isascii() or not close_text.isascii():
-        return HOLD
-    if not open_text.isdigit() or not close_text.isdigit():
-        return HOLD
-    if len(open_text) > 20 or len(close_text) > 20:
-        return HOLD
-
-    open_ = int(open_text)
-    close = int(close_text)
-    if open_ <= 0 or close <= 0:
+    open_ = parse_price(open_text)
+    close = parse_price(close_text)
+    if open_ is None or close is None:
         return HOLD
     if first_t is None:
         first_t = t

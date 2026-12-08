@@ -21,7 +21,15 @@ Official `grade-local` on the committed bot:
 | Rejected decisions | 0 of 864 |
 | Fees, including closing sales | 4,920,925,113 pBTC |
 
-The practice score exceeds the 1.017792 BTC incumbent and the 0.620892 BTC momentum baseline.
+The practice score exceeds the 1.017792 BTC incumbent and the 0.620892 BTC momentum baseline. Verification uses the process driver because Docker is unavailable. An independent exact-integer replay matches every official figure and fill; restarted half- and third-window slices have zero rejected decisions and no drawdown above 8,654 ppm. Synthetic windows confirm both fallback stages and missing-candle handling.
+
+## Reproduce verification
+
+```sh
+node /path/to/kit/cli/makefun.mjs grade-local --kit /path/to/kit --bot /path/to/repo --driver process
+```
+
+The official command runs the committed bot twice and requires identical decisions. See [NOTES.md](NOTES.md) for the exact slice table, synthetic fallback checks, fill steps, fees, and comparator metrics.
 
 ## Run it
 
